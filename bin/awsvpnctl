@@ -1113,6 +1113,13 @@ def _run_launchctl(args: list[str], *, check: bool = True) -> subprocess.Complet
     return proc
 
 
+def _launchagent_loaded() -> bool:
+    proc = _run_launchctl(
+        ["print", f"{_launchctl_domain()}/{LAUNCH_AGENT_LABEL}"], check=False
+    )
+    return proc.returncode == 0
+
+
 def _daemon_paused() -> bool:
     return DAEMON_PAUSE_FILE.exists()
 
@@ -2468,6 +2475,9 @@ def _safe_connect(profile: str) -> None:
         warn(f"[daemon] connect {profile} crashed: {e!r}")
 
 
+_DAEMON_LOOP_RE = re.compile(r"awsvpnctl\s+daemon(?:\s+--interval(?:\s+|=)\S+)?\s*$")
+
+
 def _daemon_process_pids() -> list[int]:
     try:
         out = subprocess.check_output(
@@ -2490,7 +2500,10 @@ def _daemon_process_pids() -> list[int]:
             continue
         if pid == os.getpid():
             continue
-        if "awsvpnctl" not in command or not re.search(r"(^|\s)daemon(\s|$)", command):
+        # Only the watcher loop itself: `<...>/awsvpnctl daemon [--interval N]`
+        # at the end of the command line. A looser match also hits shells or
+        # scripts that merely mention `awsvpnctl daemon stop` and kills them.
+        if not _DAEMON_LOOP_RE.search(command):
             continue
         if not any(root in command for root in roots):
             continue
@@ -2523,7 +2536,7 @@ def _stop_daemon() -> None:
     _pause_daemon()
 
     booted_out = False
-    if _check_macos() and LAUNCH_AGENT_TARGET.exists():
+    if _check_macos() and LAUNCH_AGENT_TARGET.exists() and _launchagent_loaded():
         proc = _run_launchctl(
             ["bootout", _launchctl_domain(), str(LAUNCH_AGENT_TARGET)],
             check=False,
@@ -2668,11 +2681,12 @@ def cmd_daemon_restart(_args) -> int:
 
     _resume_daemon()
     domain = _launchctl_domain()
-    bootout = _run_launchctl(["bootout", domain, str(LAUNCH_AGENT_TARGET)], check=False)
-    if bootout.returncode != 0:
-        msg = (bootout.stderr or bootout.stdout or "").strip()
-        if msg:
-            warn(f"[daemon] bootout skipped: {msg}")
+    if _launchagent_loaded():
+        bootout = _run_launchctl(["bootout", domain, str(LAUNCH_AGENT_TARGET)], check=False)
+        if bootout.returncode != 0:
+            msg = (bootout.stderr or bootout.stdout or "").strip()
+            if msg:
+                warn(f"[daemon] bootout skipped: {msg}")
     _run_launchctl(["bootstrap", domain, str(LAUNCH_AGENT_TARGET)])
     print(f"[daemon] restarted {LAUNCH_AGENT_LABEL}")
     return 0
