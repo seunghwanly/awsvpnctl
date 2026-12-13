@@ -13,7 +13,9 @@ Subcommands:
   doctor                 diagnose installation health
   uninstall              remove runtime integrations (keeps profiles/logs)
   daemon                 background watcher (auto-reconnect, SSO-trigger)
-  exit                   stop the daemon and pause automatic reconnect
+  daemon stop            pause the daemon (automatic reconnect); keeps VPN connections
+  daemon restart         resume automatic reconnect and reload the daemon
+  exit                   quit awsvpnctl: stop the daemon and disconnect every profile
 
 State files live under <project>/var/run/<profile>.*
 Logs under <project>/log/<profile>.log
@@ -2274,7 +2276,7 @@ def cmd_doctor(args) -> int:
     def chk_launchagent():
         label = "com.awsvpnctl.daemon"
         if _daemon_paused():
-            return ("warn", "auto-reconnect paused by `awsvpnctl exit`")
+            return ("warn", "auto-reconnect paused by `daemon stop` or `exit` — run `awsvpnctl daemon restart` to resume")
         proc = subprocess.run(
             ["/bin/launchctl", "print", f"gui/{os.getuid()}/{label}"],
             capture_output=True, text=True,
@@ -2516,7 +2518,8 @@ def _stop_daemon_processes() -> list[int]:
     return pids
 
 
-def cmd_exit(_args) -> int:
+def _stop_daemon() -> None:
+    """Unload the LaunchAgent, stop daemon processes, and leave the pause sentinel."""
     _pause_daemon()
 
     booted_out = False
@@ -2529,10 +2532,9 @@ def cmd_exit(_args) -> int:
         if proc.returncode != 0:
             msg = (proc.stderr or proc.stdout or "").strip()
             if msg:
-                warn(f"[exit] launchd bootout skipped: {msg}")
+                warn(f"[daemon] launchd bootout skipped: {msg}")
 
     pids = _stop_daemon_processes()
-    _stop_sleep_guard()
 
     if booted_out:
         print(f"[daemon] unloaded {LAUNCH_AGENT_LABEL}")
@@ -2540,17 +2542,72 @@ def cmd_exit(_args) -> int:
         print(f"[daemon] stopped process(es): {', '.join(str(pid) for pid in pids)}")
     if not booted_out and not pids:
         print("[daemon] no running daemon found")
-    print("[daemon] automatic reconnect paused")
+
+
+def cmd_daemon_stop(_args) -> int:
+    """Pause: stop the daemon so nothing reconnects, but keep live VPN connections."""
+    _stop_daemon()
+    _stop_sleep_guard()
+    print("[daemon] automatic reconnect paused; connected profiles stay up")
     print("[daemon] run `awsvpnctl daemon restart` or `awsvpnctl setup` to resume")
     return 0
 
 
+def _teardown_profile(profile: str) -> bool | None:
+    """Stop a profile's openvpn process without marking it user-disabled.
+
+    Returns True if a live process was stopped, False if nothing was running,
+    None if the process could not be stopped.
+    """
+    pid = read_pid(profile)
+    if pid is None:
+        return False
+    was_alive = pid_alive(pid)
+    if was_alive:
+        info(f"[exit] disconnect {profile} pid={pid}")
+        stop_profile_process(profile, pid)
+        if pid_alive(pid):
+            return None
+    # Keep an existing user-disabled flag, but do not add one: after
+    # `daemon restart` the daemon should bring these profiles back.
+    disabled = state_path(profile, "disabled").exists()
+    clear_state(profile)
+    if disabled:
+        state_path(profile, "disabled").write_text("user")
+    return was_alive
+
+
+def cmd_exit(_args) -> int:
+    """Quit awsvpnctl: stop the daemon, disconnect every profile, drop the sleep guard."""
+    _stop_daemon()
+
+    failed: list[str] = []
+    for profile in list_profiles():
+        result = _teardown_profile(profile)
+        if result is None:
+            failed.append(profile)
+            warn(f"[{profile}] could not stop openvpn pid={read_pid(profile)}")
+        elif result:
+            print(f"[{profile}] disconnected")
+    _stop_sleep_guard()
+
+    if failed:
+        err(f"[exit] still running: {', '.join(failed)} — check `awsvpnctl doctor` (sudoers)")
+        return 1
+    print("[exit] awsvpnctl stopped: daemon down, all profiles disconnected")
+    print("[exit] run `awsvpnctl daemon restart` to start again")
+    return 0
+
+
 def cmd_daemon(args) -> int:
-    if getattr(args, "action", None) == "restart":
+    action = getattr(args, "action", None)
+    if action == "restart":
         return cmd_daemon_restart(args)
+    if action == "stop":
+        return cmd_daemon_stop(args)
 
     if _daemon_paused():
-        info("[daemon] paused by awsvpnctl exit; exiting")
+        info("[daemon] paused by `daemon stop` or `exit`; exiting")
         _stop_sleep_guard()
         return 0
 
@@ -2568,7 +2625,7 @@ def cmd_daemon(args) -> int:
     while True:
         try:
             if _daemon_paused():
-                info("[daemon] paused by awsvpnctl exit; exiting")
+                info("[daemon] paused by `daemon stop` or `exit`; exiting")
                 _stop_sleep_guard()
                 return 0
 
@@ -2682,12 +2739,13 @@ def main(argv=None) -> int:
     p.set_defaults(func=cmd_setup)
 
     p = sub.add_parser("daemon", help="background watcher loop")
-    p.add_argument("action", nargs="?", choices=["restart"],
-                   help="daemon action; omit to run the watcher loop")
+    p.add_argument("action", nargs="?", choices=["stop", "restart"],
+                   help="stop: pause automatic reconnect, keeping VPN connections; "
+                        "restart: resume and reload the daemon; omit to run the watcher loop")
     p.add_argument("--interval", type=float, default=15.0)
     p.set_defaults(func=cmd_daemon)
 
-    p = sub.add_parser("exit", help="stop daemon and pause automatic reconnect")
+    p = sub.add_parser("exit", help="quit awsvpnctl: stop the daemon and disconnect every profile")
     p.set_defaults(func=cmd_exit)
 
     p = sub.add_parser("doctor", help="diagnose installation health")
