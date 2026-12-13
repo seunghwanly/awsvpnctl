@@ -305,7 +305,7 @@ fi
 # ── plan summary ────────────────────────────────────────────────────────────
 PENDING=0
 PLAN=()
-[[ $OPENVPN_DONE  == 0 ]] && { PLAN+=("Build & install patched openvpn (samm-git formula)"); PENDING=$((PENDING+1)); }
+[[ $OPENVPN_DONE  == 0 ]] && { PLAN+=("Build & install patched openvpn (aws-vpn-client patch)"); PENDING=$((PENDING+1)); }
 [[ $PROFILES_DONE == 0 && ${#DISCOVERED[@]} -gt 0 ]] && { PLAN+=("Copy ${#DISCOVERED[@]} profile(s) into $PROFILES_DIR/"); PENDING=$((PENDING+1)); }
 [[ $CONFIG_DONE   == 0 ]] && { PLAN+=("Seed $CONFIG_FILE auto_connect with installed profiles"); PENDING=$((PENDING+1)); }
 [[ $SUDOERS_DONE  == 0 ]] && { PLAN+=("Install $SUDOERS_TARGET (sudo password once)"); PENDING=$((PENDING+1)); }

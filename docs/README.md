@@ -28,16 +28,19 @@ awsvpnctl status
 - 브라우저 SSO 로그인으로 SAML 응답을 받아 OpenVPN 인증에 사용해요.
 - 각 VPN profile을 독립 OpenVPN 프로세스와 `utun` 인터페이스로 실행해요.
 - LaunchAgent 데몬이 AWS SSO token 변경과 VPN drop을 감지해 자동 연결해요.
+- `daemon stop`으로 자동 재연결만 일시 중지하거나, `exit`으로 데몬과 모든 연결을 한 번에 내릴 수 있어요.
 - Hammerspoon 메뉴바가 setup에서 기록한 CLI 경로로 `status --json`을 polling해요.
 
 ## Requirements
 
-- macOS
-- Homebrew
-- AWS Client VPN `.ovpn` profile
-- AWS SSO browser session
-- AWS VPN Client.app 불필요
+- macOS와 Homebrew
+- AWS Client VPN `.ovpn` profile (`auth-federate` 포함)
+- SAML 로그인에 쓸 웹 브라우저
+- `setup`에서 sudoers를 설치할 관리자 권한
+- 자동 연결을 쓴다면 AWS CLI v2 (`aws sso login`)
 - 선택 사항: Hammerspoon
+
+`python@3.14`와 `openvpn-aws`는 `brew install awsvpnctl`이 함께 설치해요. 공식 AWS VPN Client.app은 필요 없어요. 자세한 목록은 [Installation](install.md#requirements)과 [Homebrew](homebrew.md#dependencies)에 있어요.
 
 ## Key Concepts
 

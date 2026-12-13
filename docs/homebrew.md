@@ -15,6 +15,21 @@ awsvpnctl doctor
 
 `brew install`은 파일을 Cellar에 설치해요. macOS 권한이 필요한 OpenVPN, sudoers, LaunchAgent 구성은 사용자가 직접 실행한 `awsvpnctl setup`에서 설명과 확인 후 처리해요.
 
+## Dependencies
+
+`brew install awsvpnctl`은 아래 패키지를 함께 설치해요.
+
+| 패키지 | 용도 | 구분 |
+|---|---|---|
+| `python@3.14` | formula가 요구하는 Python이에요. CLI는 shebang(`/usr/bin/env python3`)을 따라 `PATH`에서 먼저 잡히는 `python3`로 실행돼요. 표준 라이브러리만 써서 pip 패키지는 필요 없어요. | 런타임 |
+| `openvpn-aws` | AWS SAML 인증(`auth-federate`) 패치를 적용한 OpenVPN 2.6.12. 이 tap의 formula예요. | 런타임 |
+| `openssl@3`, `lz4`, `lzo`, `pkcs11-helper` | `openvpn-aws`가 링크하는 라이브러리 | 런타임 |
+| `docutils`, `pkg-config` | `openvpn-aws`를 빌드할 때만 써요. | 빌드 |
+
+`openvpn-aws`는 bottle이 없어서 설치할 때 소스에서 빌드해요. 이때 OpenVPN 소스(`swupdate.openvpn.org`)와 SAML 패치([aws-vpn-client/aws-vpn-client](https://github.com/aws-vpn-client/aws-vpn-client))를 내려받아요. 패치 저장소는 예전 `samm-git/aws-vpn-client`에서 이전된 곳이에요.
+
+`python@3.14`가 요구하는 나머지 라이브러리도 Homebrew가 알아서 설치해요.
+
 ## Installed Layout
 
 Homebrew 설치에서는 코드와 사용자 데이터가 분리돼요.
@@ -52,6 +67,8 @@ OpenVPN dependency까지 제거하려면:
 ```bash
 brew uninstall openvpn-aws
 ```
+
+함께 설치된 라이브러리(`openssl@3`, `lz4`, `lzo`, `pkcs11-helper`)와 `python@3.14`는 남아요. 다른 formula가 쓰지 않는 것만 정리하려면 `brew autoremove`를 써요. 이 명령은 awsvpnctl과 무관한 미사용 dependency도 같이 지우니 목록을 확인하고 진행해요.
 
 tap 제거:
 

@@ -1,5 +1,21 @@
 # Installation
 
+## Requirements
+
+설치 전에 직접 준비할 것들이에요.
+
+| 항목 | 용도 | 필요한 경우 |
+|---|---|---|
+| macOS | LaunchAgent, `utun`, `caffeinate` 같은 macOS 기능을 써요. | 항상 |
+| Homebrew | 설치와 `openvpn-aws` 빌드. 빌드에는 Xcode Command Line Tools가 필요해요. | 항상 |
+| AWS Client VPN `.ovpn` profile | `auth-federate`가 들어 있는 SAML용 설정 파일이에요. | 항상 |
+| 관리자 권한 | `setup`이 sudoers를 설치할 때 한 번 암호를 입력해요. | 항상 |
+| 웹 브라우저 | SAML 로그인에 써요. 응답은 `127.0.0.1:35001`에서 받아요. | 항상 |
+| AWS CLI v2 | `aws sso login`으로 SSO token을 발급해요. 데몬은 token이 유효할 때만 자동 연결해요. | 자동 연결을 쓸 때 |
+| Hammerspoon | 메뉴바 통합 | 선택 |
+
+공식 AWS VPN Client.app은 필요 없어요. Python과 OpenVPN은 Homebrew가 함께 설치하고, 구체적인 패키지는 [Homebrew](homebrew.md#dependencies)에 정리돼 있어요.
+
 ## Homebrew Install
 
 기본 설치 경로는 Homebrew예요. 처음 쓰는 macOS 사용자는 아래 순서대로 진행해요.
@@ -58,5 +74,7 @@ cd ~/dev/awsvpnctl
 ./bin/awsvpnctl setup
 ./bin/awsvpnctl doctor
 ```
+
+checkout에서는 `PATH`의 `python3`로 CLI를 실행하고, `openvpn-aws`는 `setup`이 Homebrew로 빌드해요.
 
 checkout 경로는 `~/dev/awsvpnctl`처럼 개발자가 직접 수정하기 좋은 위치를 권장해요. macOS는 `~/Documents`, `~/Desktop`, `~/Downloads`의 background process 접근을 더 엄격하게 막을 수 있어요.

@@ -1,9 +1,9 @@
 # OpenVPN 2.6.12 with AWS Client VPN's auth-federate (SAML) patch.
-# Builds against system openssl@3 (samm-git's openssl@1.1 path is dead since
+# Builds against system openssl@3 (upstream's openssl@1.1 path is dead since
 # Homebrew dropped that formula).
 class OpenvpnAws < Formula
   desc "OpenVPN with AWS Client VPN SAML federated auth (auth-federate)"
-  homepage "https://github.com/samm-git/aws-vpn-client"
+  homepage "https://github.com/aws-vpn-client/aws-vpn-client"
   url "https://swupdate.openvpn.org/community/releases/openvpn-2.6.12.tar.gz"
   sha256 "1c610fddeb686e34f1367c347e027e418e07523a10f4d8ce4a2c2af2f61a1929"
   version "2.6.12-aws"
@@ -11,7 +11,7 @@ class OpenvpnAws < Formula
   license "GPL-2.0-only" => { with: "openvpn-openssl-exception" }
 
   patch do
-    url "https://raw.githubusercontent.com/samm-git/aws-vpn-client/master/openvpn-v2.6.12-aws.patch"
+    url "https://raw.githubusercontent.com/aws-vpn-client/aws-vpn-client/master/openvpn-v2.6.12-aws.patch"
     sha256 "561f0887a7043452cff55f3140539f18c7a63e914343047c98f82a121f356457"
   end
 

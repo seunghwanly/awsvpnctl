@@ -65,19 +65,36 @@ awsvpnctl disconnect dev
 - `awsvpnctl connect <profile>`
 - 새 `aws sso login`
 
-## Exit Daemon
+## Pause Daemon
 
 ```bash
-awsvpnctl exit
+awsvpnctl daemon stop
 ```
 
-`exit`은 LaunchAgent 데몬을 내리고 `var/run/.daemon-paused` sentinel을 남겨 자동 재연결과 interval connect 재시도를 멈춰요. 현재 연결된 VPN profile은 끊지 않아요.
+`daemon stop`은 자동 재연결만 일시 중지해요. LaunchAgent 데몬을 내리고 `var/run/.daemon-paused` sentinel을 남겨 interval connect 재시도를 멈춰요. 현재 연결된 VPN profile은 끊지 않아요.
 
 다시 자동 재연결을 켜려면:
 
 ```bash
 awsvpnctl daemon restart
 ```
+
+## Exit
+
+```bash
+awsvpnctl exit
+```
+
+`exit`은 awsvpnctl을 아예 종료해요. 데몬을 내리고, 연결된 모든 profile을 끊고, sleep guard도 정리해요. pause sentinel이 남아서 다시 로그인해도 데몬이 자동으로 연결하지 않아요.
+
+`exit`으로 끊긴 profile에는 disabled sentinel을 남기지 않아요. 그래서 `awsvpnctl daemon restart`로 다시 시작하면 데몬이 `auto_connect` profile을 다시 연결해요. 직접 `disconnect`해 둔 profile은 그대로 꺼진 상태로 남아요.
+
+OpenVPN process를 끝내지 못한 profile이 있으면 exit code 1로 끝나요.
+
+| 명령 | 데몬 | 연결된 VPN | 다시 켜기 |
+|---|---|---|---|
+| `awsvpnctl daemon stop` | 중지 | 유지 | `awsvpnctl daemon restart` |
+| `awsvpnctl exit` | 중지 | 모두 해제 | `awsvpnctl daemon restart` |
 
 ## Remove a Profile
 
