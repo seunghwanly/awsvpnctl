@@ -121,7 +121,13 @@ awsvpnctl logs dev
 
 ## Hammerspoon Menu Not Updated
 
-Hammerspoon에서 `Reload Config`를 실행하거나 앱을 재시작해요.
+`awsvpnctl doctor`의 `hammerspoon menubar` 항목이 `stale link`이면 링크가 지워진 옛 버전을 가리키고 있어요. `brew upgrade` 뒤에 생길 수 있고, 아래 명령으로 복구해요.
+
+```bash
+awsvpnctl setup --skip-import
+```
+
+링크가 정상이면 Hammerspoon에서 `Reload Config`를 실행하거나 앱을 재시작해요.
 
 ```bash
 killall Hammerspoon

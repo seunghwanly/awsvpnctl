@@ -46,6 +46,8 @@ awsvpnctl setup --no-hammerspoon
 require("awsvpnctl_hammerspoon")
 ```
 
+Homebrew 설치에서는 symlink와 config가 버전이 들어간 Cellar 경로가 아니라 `$(brew --prefix)/opt/awsvpnctl/...` 경로를 가리켜요. 그래서 `brew upgrade awsvpnctl` 뒤에도 연결이 유지돼요.
+
 설치 직후 Hammerspoon CLI IPC 또는 AppleScript로 reload 신호를 보내요. 둘 다 비활성화되어 있으면 Hammerspoon에서 직접 `Reload Config`를 실행해야 해요.
 
 ### Permissions
@@ -59,6 +61,16 @@ awsvpnctl doctor
 ```
 
 `hammerspoon menubar` 항목이 `-> /.../hammerspoon/awsvpnctl_hammerspoon.lua; ctl=/.../awsvpnctl`처럼 보이면 연결이 성공한 상태예요.
+
+## After Upgrade
+
+0.1.16 이하 버전이 만든 연결은 Cellar 경로를 가리켜서 업그레이드하면 끊겨요. 새 버전으로 올린 뒤 아래 명령을 한 번 실행하면 `setup`이 끊기거나 오래된 링크를 알아서 다시 연결해요. `--with-hammerspoon`을 붙이지 않아도 돼요.
+
+```bash
+awsvpnctl setup --skip-import
+```
+
+`awsvpnctl doctor`가 `hammerspoon menubar` 항목에 `stale link`라고 표시하면 이 상태예요. 다른 설치본(예: 별도의 source checkout)을 가리키는 링크는 건드리지 않아요.
 
 ## Status Source
 
