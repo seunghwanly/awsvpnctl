@@ -2,6 +2,8 @@
 
 awsvpnctl의 profile은 `etc/profiles/<name>.ovpn` 파일이에요. 별도의 profile 등록 DB는 없어요.
 
+이 문서의 `etc/` 경로는 source checkout 기준이에요. Homebrew 설치에서는 `$(brew --prefix)/etc/awsvpnctl/`로 읽어요. 전체 경로는 [Homebrew](homebrew.md#installed-layout)에 있어요.
+
 ## Naming
 
 ```text
