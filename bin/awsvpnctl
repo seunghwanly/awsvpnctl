@@ -54,9 +54,13 @@ def _path_env(name: str, default: Path) -> Path:
     return Path(os.environ.get(name, str(default))).expanduser()
 
 
-PROJECT_ROOT = _path_env(
-    "AWSVPNCTL_ROOT", Path(__file__).resolve().parent.parent
-).resolve()
+_ROOT_FROM_ENV = _path_env("AWSVPNCTL_ROOT", Path(__file__).resolve().parent.parent)
+PROJECT_ROOT = _ROOT_FROM_ENV.resolve()
+# Same install, but with symlinks left alone. A Homebrew install is reached
+# through `opt/awsvpnctl`, which survives `brew upgrade`; PROJECT_ROOT resolves
+# to the versioned Cellar directory, which does not. Anything written outside
+# the install (Hammerspoon link/config) must use this path.
+STABLE_ROOT = Path(os.path.abspath(_ROOT_FROM_ENV))
 CONFIG_DIR = _path_env("AWSVPNCTL_CONFIG_DIR", PROJECT_ROOT / "etc")
 PROFILES_DIR = _path_env("AWSVPNCTL_PROFILES_DIR", CONFIG_DIR / "profiles")
 CONFIG_FILE = _path_env("AWSVPNCTL_CONFIG_FILE", CONFIG_DIR / "config.json")
@@ -1040,7 +1044,7 @@ LAUNCH_AGENT_TARGET = LAUNCH_AGENT_DIR / f"{LAUNCH_AGENT_LABEL}.plist"
 HAMMERSPOON_DIR = Path.home() / ".hammerspoon"
 HAMMERSPOON_TARGET = HAMMERSPOON_DIR / "awsvpnctl_hammerspoon.lua"
 HAMMERSPOON_CONFIG = HAMMERSPOON_DIR / "awsvpnctl_config.lua"
-HAMMERSPOON_SOURCE = PROJECT_ROOT / "hammerspoon" / "awsvpnctl_hammerspoon.lua"
+HAMMERSPOON_SOURCE = STABLE_ROOT / "hammerspoon" / "awsvpnctl_hammerspoon.lua"
 
 SETUP_SEARCH_DIRS = (
     Path.home() / "Downloads",
@@ -1136,11 +1140,50 @@ def _check_hammerspoon_app() -> bool:
     return Path("/Applications/Hammerspoon.app").is_dir()
 
 
-def _check_hs_symlink() -> bool:
+def _same_path(a: Path, b: Path) -> bool:
     try:
-        return HAMMERSPOON_TARGET.is_symlink() and HAMMERSPOON_TARGET.resolve() == HAMMERSPOON_SOURCE.resolve()
+        return a.resolve() == b.resolve()
+    except OSError:
+        return a == b
+
+
+def _check_hs_symlink() -> bool:
+    """The menubar link must literally point at the stable path of this install.
+
+    A link that merely resolves to this install today (for example into a
+    versioned Homebrew Cellar directory) breaks on the next upgrade.
+    """
+    try:
+        return (
+            HAMMERSPOON_TARGET.is_symlink()
+            and os.readlink(HAMMERSPOON_TARGET) == str(HAMMERSPOON_SOURCE)
+            and HAMMERSPOON_SOURCE.exists()
+        )
     except OSError:
         return False
+
+
+def _hammerspoon_link_repairable() -> bool:
+    """True when an awsvpnctl menubar link exists but is broken or stale for this install.
+
+    Such a link was wired by an earlier `setup`, so re-wiring it is a repair,
+    not a new opt-in. A link into a different live install is left alone.
+    """
+    if not HAMMERSPOON_TARGET.is_symlink():
+        return False
+    if not HAMMERSPOON_TARGET.exists():
+        return True  # dangling, e.g. an old Cellar version removed by `brew upgrade`
+    try:
+        resolved = HAMMERSPOON_TARGET.resolve()
+    except OSError:
+        return True
+    if resolved == HAMMERSPOON_SOURCE.resolve():
+        return True
+    if PROJECT_ROOT != STABLE_ROOT:
+        # Versioned install: <versions>/<version>/libexec. Another version of
+        # the same package is still this install.
+        return _path_under(resolved, PROJECT_ROOT.parent.parent)
+    return False
 
 
 def _hammerspoon_ctl_candidates() -> list[Path]:
@@ -1155,13 +1198,16 @@ def _hammerspoon_ctl_candidates() -> list[Path]:
     for candidate in candidates:
         if not candidate:
             continue
+        path = Path(os.path.abspath(candidate.expanduser()))
         try:
-            path = candidate.expanduser().resolve()
+            resolved = path.resolve()
         except OSError:
-            path = candidate.expanduser()
-        if path in seen or not path.exists():
+            resolved = path
+        if resolved in seen or not path.exists():
             continue
-        seen.add(path)
+        seen.add(resolved)
+        # Keep the spelling we were given: `opt/awsvpnctl/bin/awsvpnctl` stays
+        # valid across upgrades, its resolved Cellar path does not.
         out.append(path)
     return out
 
@@ -1183,15 +1229,15 @@ def _hammerspoon_status_count(ctl: Path) -> int:
 
 
 def _hammerspoon_project_for_ctl(ctl: Path) -> Path:
-    if ctl == AWSVPNCTL_BIN.resolve():
-        return PROJECT_ROOT
+    if _same_path(ctl, AWSVPNCTL_BIN):
+        return STABLE_ROOT
     if ctl.parent.name == "bin":
         return ctl.parent.parent
-    return PROJECT_ROOT
+    return STABLE_ROOT
 
 
 def _hammerspoon_log_for_ctl(ctl: Path) -> Path:
-    if ctl == AWSVPNCTL_BIN.resolve():
+    if _same_path(ctl, AWSVPNCTL_BIN):
         return LOG_DIR / "daemon.log"
     if str(ctl).startswith("/opt/homebrew/"):
         return Path("/opt/homebrew/var/log/awsvpnctl/daemon.log")
@@ -1203,13 +1249,11 @@ def _hammerspoon_log_for_ctl(ctl: Path) -> Path:
 def _hammerspoon_config_values() -> tuple[Path, Path, Path]:
     candidates = _hammerspoon_ctl_candidates()
     if not candidates:
-        return PROJECT_ROOT, AWSVPNCTL_BIN, LOG_DIR / "daemon.log"
-
-    current = AWSVPNCTL_BIN.resolve()
+        return STABLE_ROOT, AWSVPNCTL_BIN, LOG_DIR / "daemon.log"
 
     def score(ctl: Path) -> tuple[int, int]:
         count = _hammerspoon_status_count(ctl)
-        return count, 1 if ctl == current else 0
+        return count, 1 if _same_path(ctl, AWSVPNCTL_BIN) else 0
 
     ctl = max(candidates, key=score)
     project = _hammerspoon_project_for_ctl(ctl)
@@ -1457,7 +1501,10 @@ def _run_hammerspoon_setup(args, interactive: bool) -> None:
             print("\nHammerspoon: already wired")
             _reload_hammerspoon()
             return
-        if args.with_hammerspoon or (interactive and _ask_bool("Wire Hammerspoon menubar", True)):
+        if _hammerspoon_link_repairable():
+            print("\nHammerspoon: existing menubar link is stale; repairing")
+            _wire_hammerspoon()
+        elif args.with_hammerspoon or (interactive and _ask_bool("Wire Hammerspoon menubar", True)):
             _wire_hammerspoon()
         return
     should_install = args.with_hammerspoon or (interactive and _ask_bool("Install Hammerspoon menubar app", False))
@@ -2315,11 +2362,13 @@ def cmd_doctor(args) -> int:
 
     def chk_hammerspoon():
         target = Path.home() / ".hammerspoon" / "awsvpnctl_hammerspoon.lua"
-        if not target.exists():
-            return ("warn", "hammerspoon symlink not found (menubar disabled)")
         if not target.is_symlink():
+            if not target.exists():
+                return ("warn", "hammerspoon symlink not found (menubar disabled)")
             return ("warn", "exists but is not a symlink to this install")
         if not _check_hs_symlink():
+            if _hammerspoon_link_repairable():
+                return ("warn", f"stale link: {os.readlink(target)} — run `awsvpnctl setup --skip-import` to repair")
             return ("warn", f"points to another install: {os.readlink(target)}")
         if not _check_hs_config():
             return ("warn", f"config missing or stale: {HAMMERSPOON_CONFIG}")

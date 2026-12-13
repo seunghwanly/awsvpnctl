@@ -53,7 +53,13 @@ awsvpnctl setup --skip-import
 awsvpnctl doctor
 ```
 
-upgrade 후 `setup --skip-import`를 다시 실행하는 이유는 LaunchAgent와 sudoers가 현재 `opt` 경로를 가리키는지 확인하기 위해서예요.
+upgrade 후 `setup --skip-import`를 다시 실행하는 이유는 LaunchAgent와 sudoers가 현재 `opt` 경로를 가리키는지 확인하기 위해서예요. Hammerspoon 메뉴바를 연결해 둔 경우 끊기거나 오래된 링크도 이때 다시 연결해요.
+
+실행 중인 데몬은 upgrade 전 코드로 돌고 있어요. 새 코드를 쓰려면 데몬을 재시작해요.
+
+```bash
+awsvpnctl daemon restart
+```
 
 ## Uninstall
 
