@@ -2,8 +2,8 @@ class Awsvpnctl < Formula
   desc "macOS AWS Client VPN SAML SSO controller"
   homepage "https://github.com/seunghwanly/awsvpnctl"
   url "https://github.com/seunghwanly/awsvpnctl.git",
-      tag:      "v0.1.16",
-      revision: "e3fefa1c6e83b26553e891857eed34e5ab30fdbd"
+      tag:      "v0.1.17",
+      revision: "af8644ac53c809b13f8e0a55797ea11a3346e199"
   license :cannot_represent
 
   depends_on "python@3.14"
